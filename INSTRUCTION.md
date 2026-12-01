@@ -117,23 +117,51 @@ kubectl get pods -n todoapp -w
 
 ### 3.4 Check environment variables
 
-Verify ConfigMap variable:
+**Verify ConfigMap variable:**
 
 ```bash
 kubectl exec deployment/todoapp -n todoapp -- printenv PYTHONUNBUFFERED
 ```
 
-Expected:
+Expected output:
 
 ```text
 1
 ```
 
-Verify Secret variable without displaying its value:
+**Verify Secret variable is injected without displaying its value:**
 
 ```bash
 kubectl exec deployment/todoapp -n todoapp -- sh -c 'test -n "$SECRET_KEY" && echo "SECRET_KEY is configured"'
 ```
+
+**Verify Django uses the environment-provided Secret:**
+
+```bash
+kubectl exec deployment/todoapp -n todoapp -- python manage.py shell -c '
+import os
+from django.conf import settings
+
+assert settings.SECRET_KEY == os.environ.get("SECRET_KEY"), \
+    "Django SECRET_KEY does not match the environment variable"
+
+print("SUCCESS: Django uses the environment-provided SECRET_KEY")
+'
+```
+
+Expected output:
+
+```text
+SUCCESS: Django uses the environment-provided SECRET_KEY
+```
+
+This check verifies that:
+
+1. Kubernetes injects `SECRET_KEY` into the container.
+2. Django successfully loads its settings.
+3. The effective `settings.SECRET_KEY` matches the environment-provided value.
+
+The actual secret is never printed.
 
 ### 3.5 Check resource configuration
 
@@ -165,8 +193,8 @@ kubectl describe pods -n todoapp
 ```
 
 Verify:
-- Liveness endpoint: `/api/health`
-- Readiness endpoint: `/api/ready`
+- Liveness endpoint: `/api/`
+- Readiness endpoint: `/api/`
 - Port: `8080`
 
 Check that there are no repeated probe failures.
@@ -180,26 +208,6 @@ kubectl port-forward deployment/todoapp 8080:8080 -n todoapp
 ```
 
 Keep this terminal open.
-
-### 4.4 Test endpoints
-
-Open another terminal.
-
-Test health endpoint:
-
-```bash
-curl -i http://localhost:8080/api/health
-```
-
-Test readiness endpoint:
-
-```bash
-curl -i http://localhost:8080/api/ready
-```
-
-Both endpoints should return a successful HTTP response, normally `200 OK`.
-
----
 
 ## 5. Troubleshooting
 
